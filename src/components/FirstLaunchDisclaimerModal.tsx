@@ -13,7 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radius, spacing, typography } from '../theme';
 
-const DISCLAIMER_ACCEPTED_KEY = 'jiaoda.disclaimer.accepted.v1';
+const DISCLAIMER_ACCEPTED_KEY = 'jiaoda.disclaimer.accepted.v2';
 
 const noticeItems = [
   {
@@ -23,8 +23,8 @@ const noticeItems = [
   },
   {
     icon: 'heart-outline' as const,
-    title: '免费开源',
-    content: '本软件永久免费并开源，严禁二次分发或收费。',
+    title: '免费公开',
+    content: '本软件永久免费并公开源代码，严禁二次分发或收费。',
   },
   {
     icon: 'shield-checkmark-outline' as const,

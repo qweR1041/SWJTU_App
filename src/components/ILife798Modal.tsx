@@ -159,36 +159,24 @@ export function ILife798Modal({ visible, onClose }: Props) {
     ]);
   };
 
-  const startDevice = (deviceId: string, name: string) => {
+  const startDevice = async (deviceId: string) => {
     if (!session) {
       return;
     }
-    Alert.alert(
-      '启动饮水设备',
-      `即将启动“${name}”。设备会真实出水并按用量扣费，请确认你就在设备旁。`,
-      [
-        { text: '取消', style: 'cancel' },
-        {
-          text: '启动',
-          onPress: async () => {
-            setBusyDeviceId(deviceId);
-            setBusyDeviceAction('start');
-            setError('');
-            try {
-              await startILife798Device(session, deviceId);
-              await Haptics.notificationAsync(
-                Haptics.NotificationFeedbackType.Success,
-              );
-            } catch (startError) {
-              setError(errorMessage(startError));
-            } finally {
-              setBusyDeviceId('');
-              setBusyDeviceAction('');
-            }
-          },
-        },
-      ],
-    );
+    setBusyDeviceId(deviceId);
+    setBusyDeviceAction('start');
+    setError('');
+    try {
+      await startILife798Device(session, deviceId);
+      await Haptics.notificationAsync(
+        Haptics.NotificationFeedbackType.Success,
+      );
+    } catch (startError) {
+      setError(errorMessage(startError));
+    } finally {
+      setBusyDeviceId('');
+      setBusyDeviceAction('');
+    }
   };
 
   const stopDevice = async (deviceId: string) => {
@@ -393,7 +381,7 @@ export function ILife798Modal({ visible, onClose }: Props) {
                       accessibilityRole="button"
                       accessibilityLabel={`启动${device.name}接水`}
                       disabled={busyDeviceId === device.id}
-                      onPress={() => startDevice(device.id, device.name)}
+                      onPress={() => void startDevice(device.id)}
                       style={({ pressed }) => [
                         styles.deviceButton,
                         pressed && styles.pressed,

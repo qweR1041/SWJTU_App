@@ -188,7 +188,7 @@ export function QuzhiCampusModal({ visible, onClose }: Props) {
     }
   };
 
-  const startShower = (device: QuzhiCampusDevice) => {
+  const startShower = async (device: QuzhiCampusDevice) => {
     if (!session) {
       return;
     }
@@ -205,71 +205,53 @@ export function QuzhiCampusModal({ visible, onClose }: Props) {
       );
       return;
     }
-    Alert.alert(
-      '开始洗浴',
-      `即将开启“${device.name}”。设备会出水并产生费用，请确认你就在设备旁。`,
-      [
-        { text: '取消', style: 'cancel' },
-        {
-          text: '开始',
-          onPress: async () => {
-            setBusyDeviceSn(device.snCode);
-            setError('');
-            try {
-              if (device.controlMode === 'bluetooth') {
-                const result = await startQuzhiBluetoothDevice(
-                  session,
-                  device,
-                );
-                setSession(result.session);
-                setDevices(quzhiCampusDevices(result.session));
-                setActiveSessions((current) => ({
-                  ...current,
-                  [device.snCode]: {
-                    kind: 'bluetooth',
-                    orderNo: result.activeSession.orderNo,
-                    bleSession: result.activeSession,
-                  },
-                }));
-                if (result.recovered) {
-                  Alert.alert(
-                    '已恢复当前用水',
-                    '设备仍在运行，且订单属于当前账号。已在设备卡片中恢复“结束洗浴”入口。',
-                  );
-                } else if (!result.confirmed) {
-                  Alert.alert(
-                    '开阀结果未确认',
-                    '费率包可能已经写入设备，请先检查是否出水，不要重复点击开始。可在设备卡片中点击结束洗浴。',
-                  );
-                }
-              } else {
-                const result = await startQuzhiCampusDevice(
-                  session,
-                  device.snCode,
-                );
-                setActiveSessions((current) => ({
-                  ...current,
-                  [device.snCode]: {
-                    kind: 'cloud',
-                    orderNo: result.orderNo,
-                  },
-                }));
-                if (result.alreadyRunning) {
-                  Alert.alert('设备正在使用', '已恢复当前正在进行的订单。');
-                }
-              }
-              await Haptics.notificationAsync(
-                Haptics.NotificationFeedbackType.Success,
-              );
-            } catch (startError) {
-              setError(errorMessage(startError));
-            } finally {
-              setBusyDeviceSn('');
-            }
+    setBusyDeviceSn(device.snCode);
+    setError('');
+    try {
+      if (device.controlMode === 'bluetooth') {
+        const result = await startQuzhiBluetoothDevice(session, device);
+        setSession(result.session);
+        setDevices(quzhiCampusDevices(result.session));
+        setActiveSessions((current) => ({
+          ...current,
+          [device.snCode]: {
+            kind: 'bluetooth',
+            orderNo: result.activeSession.orderNo,
+            bleSession: result.activeSession,
           },
-        },
-      ],
-    );
+        }));
+        if (result.recovered) {
+          Alert.alert(
+            '已恢复当前用水',
+            '设备仍在运行，且订单属于当前账号。已在设备卡片中恢复“结束洗浴”入口。',
+          );
+        } else if (!result.confirmed) {
+          Alert.alert(
+            '开阀结果未确认',
+            '费率包可能已经写入设备，请先检查是否出水，不要重复点击开始。可在设备卡片中点击结束洗浴。',
+          );
+        }
+      } else {
+        const result = await startQuzhiCampusDevice(session, device.snCode);
+        setActiveSessions((current) => ({
+          ...current,
+          [device.snCode]: {
+            kind: 'cloud',
+            orderNo: result.orderNo,
+          },
+        }));
+        if (result.alreadyRunning) {
+          Alert.alert('设备正在使用', '已恢复当前正在进行的订单。');
+        }
+      }
+      await Haptics.notificationAsync(
+        Haptics.NotificationFeedbackType.Success,
+      );
+    } catch (startError) {
+      setError(errorMessage(startError));
+    } finally {
+      setBusyDeviceSn('');
+    }
   };
 
   const stopShower = (device: QuzhiCampusDevice) => {
@@ -669,7 +651,7 @@ export function QuzhiCampusModal({ visible, onClose }: Props) {
                       accessibilityRole="button"
                       disabled={busy || unavailable}
                       onPress={() =>
-                        active ? stopShower(device) : startShower(device)
+                        active ? stopShower(device) : void startShower(device)
                       }
                       style={[
                         styles.deviceControl,

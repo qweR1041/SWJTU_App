@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.1 - 2026-12-05
+
+- Updated the first-launch notice to describe the project as free with publicly
+  visible source code rather than OSI open source.
+- Removed confirmation dialogs before starting ILife798 and Quzhi Campus water
+  devices; device start actions now run immediately.
+- Kept informational dialogs for existing orders, Bluetooth conflicts and
+  unconfirmed valve states.
+
 ## 1.1.0 - 2026-12-05
 
 - Added GitHub Release version checking with automatic launch prompt and a

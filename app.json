@@ -2,7 +2,7 @@
   "expo": {
     "name": "交大生活",
     "slug": "jiaoda-life",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "icon": "./assets/icon.png",
     "scheme": "jiaodalife",
     "orientation": "portrait",
@@ -26,7 +26,7 @@
     },
     "android": {
       "package": "cn.edu.swjtu.jiaodalife",
-      "versionCode": 27,
+      "versionCode": 28,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#176B87"
