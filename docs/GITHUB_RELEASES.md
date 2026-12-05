@@ -17,13 +17,14 @@ These are public values embedded in the app. Do not put a GitHub token in an
 ```powershell
 git remote add origin https://github.com/OWNER/REPOSITORY.git
 git add .
-git commit -m "Initial open-source release"
+git commit -m "Initial source-visible release"
 git branch -M main
 git push -u origin main
 ```
 
 Before the first public push, complete the checks in
-`docs/OPEN_SOURCE_CHECKLIST.md` and choose a license.
+`docs/OPEN_SOURCE_CHECKLIST.md`. The repository is source-visible and is not
+licensed as OSI open source.
 
 ## Build and publish the latest APK
 

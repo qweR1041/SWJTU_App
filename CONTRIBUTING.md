@@ -1,5 +1,9 @@
 # Contributing
 
+The repository is source-available under a custom no-redistribution license. It
+is not an OSI-approved open-source project. Contributions are accepted under the
+terms in `LICENSE`.
+
 ## Development
 
 Requirements:

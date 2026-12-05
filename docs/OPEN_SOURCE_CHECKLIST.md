@@ -1,12 +1,12 @@
-# Open-Source Release Checklist
+# Source-Release Checklist
 
 ## Before creating the public repository
 
 - Confirm the project name, university branding and campus-service wording are
   allowed for public distribution.
-- Choose and add a software license. An OSI open-source license permits
-  redistribution and commercial use, which conflicts with the in-app request
-  prohibiting redistribution or charging.
+- The project uses `LICENSE` 1.0: source-available for personal noncommercial
+  study, with redistribution and commercial use prohibited. It is not an
+  OSI-approved open-source license.
 - Confirm the final APK was built from the latest committed source revision.
 - Run `pnpm typecheck`.
 - Verify the APK signature and retain a secure offline keystore backup.
@@ -29,13 +29,8 @@
   permissions and known service-provider limitations.
 - Do not attach source archives containing local configuration or captured data.
 
-## License decision
+## License status
 
-The app currently states that redistribution and charging are prohibited. That
-is not compatible with a standard open-source license. Choose one direction
-before publishing:
-
-1. True open source, for example MIT or Apache-2.0, while treating the in-app
-   wording as a request rather than a license restriction.
-2. Source-available with explicit restrictions, which must not be described as
-   OSI-approved open source.
+The repository uses a custom source-available license that prohibits
+redistribution and charging. Describe the repository as “source-available”, not
+as OSI-approved open source. Third-party dependencies retain their own licenses.

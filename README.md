@@ -103,7 +103,7 @@ release/             Release 说明和本地构建产物
 - [外部生活服务接入](docs/EXTERNAL_WATER_APPS.md)
 - [校客天下接入调研](docs/XIAOKE_TIANXIA_INTEGRATION.md)
 - [第三方项目来源](docs/THIRD_PARTY_NOTICES.md)
-- [开源发布检查清单](docs/OPEN_SOURCE_CHECKLIST.md)
+- [源码发布检查清单](docs/OPEN_SOURCE_CHECKLIST.md)
 
 ## 数据与安全
 
@@ -155,7 +155,16 @@ pnpm typecheck
 
 ## 许可证
 
-许可证尚未最终确定。App 中的“禁止二次分发或收费”提示与标准开源许可证允许再分发、商业使用的条款存在冲突，发布前必须完成许可证选择，详见 [docs/OPEN_SOURCE_CHECKLIST.md](docs/OPEN_SOURCE_CHECKLIST.md)。
+本项目采用自定义的 [Jiaoda Life Source-Available License 1.0](LICENSE)：
+
+- 源代码公开可见；
+- 允许个人学习、研究和非商业测试；
+- 允许私有修改；
+- 禁止再分发源代码或 APK；
+- 禁止销售、收费、转授权或其他商业使用。
+
+这是一份源码可见许可证，不是 OSI 认可的开源许可证。第三方依赖继续遵循其各自
+许可证，详见 [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md)。
 
 ## 品牌说明
 
