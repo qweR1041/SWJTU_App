@@ -41,10 +41,56 @@ if (-not $Repo -or $Repo -notmatch '^[^/]+/[^/]+$') {
 
 $gh = Get-Command gh.exe,gh -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $gh) {
+  $ghCandidates = @(
+    'C:\Program Files\GitHub CLI\gh.exe',
+    'C:\Program Files (x86)\GitHub CLI\gh.exe',
+    $(if ($env:LOCALAPPDATA) {
+      Join-Path $env:LOCALAPPDATA 'GitHubCLI\gh.exe'
+    } else {
+      $null
+    })
+  )
+  $ghPath = $ghCandidates |
+    Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } |
+    Select-Object -First 1
+  if ($ghPath) {
+    $gh = [pscustomobject]@{ Source = $ghPath }
+  }
+}
+if (-not $gh) {
   throw 'GitHub CLI was not found. Install it, then run: gh auth login'
 }
-& $gh.Source auth status *> $null
-if ($LASTEXITCODE -ne 0) {
+
+function Test-GitHubCliCommand {
+  param([string[]]$Arguments)
+
+  $previousErrorAction = $ErrorActionPreference
+  $hasNativePreference = $null -ne (
+    Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue
+  )
+  $previousNativePreference = if ($hasNativePreference) {
+    Get-Variable -Name PSNativeCommandUseErrorActionPreference -ValueOnly
+  } else {
+    $null
+  }
+  try {
+    $ErrorActionPreference = 'Continue'
+    if ($hasNativePreference) {
+      Set-Variable -Name PSNativeCommandUseErrorActionPreference -Value $false
+    }
+    & $gh.Source @Arguments 2>$null | Out-Null
+    return $LASTEXITCODE -eq 0
+  } finally {
+    $ErrorActionPreference = $previousErrorAction
+    if ($hasNativePreference) {
+      Set-Variable `
+        -Name PSNativeCommandUseErrorActionPreference `
+        -Value $previousNativePreference
+    }
+  }
+}
+
+if (-not (Test-GitHubCliCommand -Arguments @('auth', 'status'))) {
   throw 'GitHub CLI is not authenticated. Run: gh auth login'
 }
 
@@ -69,8 +115,10 @@ if (-not $NotesFile) {
   $NotesFile = Join-Path $projectRoot 'release-notes.md'
 }
 
-& $gh.Source release view $Tag --repo $Repo *> $null
-$releaseExists = $LASTEXITCODE -eq 0
+$releaseExists = Test-GitHubCliCommand -Arguments @(
+  'release', 'view', $Tag,
+  '--repo', $Repo
+)
 if ($releaseExists) {
   & $gh.Source release upload $Tag $latestApk $checksums --repo $Repo --clobber
   if ($LASTEXITCODE -ne 0) {
