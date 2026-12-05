@@ -1,0 +1,40 @@
+node_modules/
+.expo/
+dist/
+dist-*/
+web-build/
+android/
+ios/
+local.properties
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.local
+.env.*
+!.env.example
+coverage/
+.build-logs/
+*.jks
+*.keystore
+keystore.properties
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.tsbuildinfo
+
+# Release binaries are uploaded as GitHub Release assets, not committed to Git.
+release/**/*.apk
+release/**/*.aab
+release/SHA256SUMS.txt
+release/outdated/
+
+# Browser/device captures can contain live cookies, tokens and personal data.
+zhuabao/
+*.har
+*.har.json
+
+# Local dependencies and sensitive output for the ILife798 capture tool.
+tools/.ilife798-deps/
+tools/ilife798-capture/

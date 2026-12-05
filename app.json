@@ -1,0 +1,88 @@
+{
+  "expo": {
+    "name": "交大生活",
+    "slug": "jiaoda-life",
+    "version": "1.1.0",
+    "icon": "./assets/icon.png",
+    "scheme": "jiaodalife",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/adaptive-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#F3F6FA"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "cn.edu.swjtu.jiaodalife",
+      "infoPlist": {
+        "LSApplicationQueriesSchemes": [
+          "weixin",
+          "alipay",
+          "alipays"
+        ]
+      }
+    },
+    "android": {
+      "package": "cn.edu.swjtu.jiaodalife",
+      "versionCode": 27,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#176B87"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-font",
+      "expo-secure-store",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "允许“交大生活”添加和读取日程，以便将待办事项同步到手机日历并设置提醒。"
+        }
+      ],
+      "./plugins/withExternalWaterApps",
+      "@react-native-community/datetimepicker",
+      "expo-asset",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "允许“交大生活”使用相机扫描趣智校园设备二维码。",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ],
+      [
+        "react-native-ble-plx",
+        {
+          "isBackgroundEnabled": false,
+          "neverForLocation": true,
+          "bluetoothAlwaysPermission": "允许“交大生活”连接趣智校园蓝牙水控设备。"
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "允许“交大生活”查看相册，以便管理已保存的服务电话图片。",
+          "savePhotosPermission": "允许“交大生活”将后勤服务电话图片保存到相册。",
+          "granularPermissions": [
+            "photo"
+          ]
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "允许“交大生活”从相册中选择头像。",
+          "cameraPermission": "允许“交大生活”使用相机扫描趣智校园设备二维码。",
+          "microphonePermission": false
+        }
+      ]
+    ]
+  }
+}
