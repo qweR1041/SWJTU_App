@@ -105,11 +105,19 @@ if (-not $Tag) {
 
 $latestApk = Join-Path $releaseDirectory 'jiaoda-life-latest.apk'
 $checksums = Join-Path $releaseDirectory 'SHA256SUMS.txt'
+$licenseFile = Join-Path $projectRoot 'LICENSE'
+$thirdPartyNotices = Join-Path $projectRoot 'docs\THIRD_PARTY_NOTICES.md'
 if (-not (Test-Path -LiteralPath $latestApk -PathType Leaf)) {
   throw "Release APK was not found: $latestApk. Build the APK first."
 }
 if (-not (Test-Path -LiteralPath $checksums -PathType Leaf)) {
   throw "Checksum file was not found: $checksums. Rebuild with the one-click build script."
+}
+if (-not (Test-Path -LiteralPath $licenseFile -PathType Leaf)) {
+  throw "License file was not found: $licenseFile"
+}
+if (-not (Test-Path -LiteralPath $thirdPartyNotices -PathType Leaf)) {
+  throw "Third-party notices were not found: $thirdPartyNotices"
 }
 if (-not $NotesFile) {
   $NotesFile = Join-Path $projectRoot 'release-notes.md'
@@ -120,7 +128,14 @@ $releaseExists = Test-GitHubCliCommand -Arguments @(
   '--repo', $Repo
 )
 if ($releaseExists) {
-  & $gh.Source release upload $Tag $latestApk $checksums --repo $Repo --clobber
+  & $gh.Source release upload `
+    $Tag `
+    $latestApk `
+    $checksums `
+    $licenseFile `
+    $thirdPartyNotices `
+    --repo $Repo `
+    --clobber
   if ($LASTEXITCODE -ne 0) {
     throw 'Failed to upload release assets.'
   }
@@ -133,6 +148,8 @@ if ($releaseExists) {
     'release', 'create', $Tag,
     $latestApk,
     $checksums,
+    $licenseFile,
+    $thirdPartyNotices,
     '--repo', $Repo,
     '--title', "交大生活 $Tag",
     '--latest'
