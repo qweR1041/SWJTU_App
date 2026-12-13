@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { BottomSheet } from './BottomSheet';
 import { QuzhiQrScannerModal } from './QuzhiQrScannerModal';
 import { WaterIntegrationModalShell } from './WaterIntegrationModalShell';
 import {
@@ -35,10 +37,9 @@ import {
   stopQuzhiBluetoothDevice,
 } from '../services/quzhiBle';
 import {
-  externalWaterApps,
-  launchExternalWaterApp,
-  openExternalWaterStore,
-} from '../services/externalWaterApps';
+  launchQuzhiRecharge,
+  type QuzhiRechargeChannel,
+} from '../services/quzhiRecharge';
 import { colors, radius, spacing, typography } from '../theme';
 
 type Props = {
@@ -80,8 +81,13 @@ export function QuzhiCampusModal({ visible, onClose }: Props) {
   const [loggingIn, setLoggingIn] = useState(false);
   const [busyDeviceSn, setBusyDeviceSn] = useState('');
   const [scannerVisible, setScannerVisible] = useState(false);
+  const [rechargeSheetVisible, setRechargeSheetVisible] = useState(false);
+  const [launchingRecharge, setLaunchingRecharge] =
+    useState<QuzhiRechargeChannel | null>(null);
   const [closingPage, setClosingPage] = useState(false);
   const [error, setError] = useState('');
+  const pendingRechargeRefreshRef = useRef(false);
+  const appStateRef = useRef(AppState.currentState);
   const hasActiveUsage = Object.keys(activeSessions).length > 0;
 
   const refreshBalance = async (nextSession: QuzhiCampusSession) => {
@@ -103,6 +109,8 @@ export function QuzhiCampusModal({ visible, onClose }: Props) {
 
   useEffect(() => {
     if (!visible) {
+      setRechargeSheetVisible(false);
+      pendingRechargeRefreshRef.current = false;
       return;
     }
     let active = true;
@@ -128,6 +136,30 @@ export function QuzhiCampusModal({ visible, onClose }: Props) {
       void disconnectQuzhiBluetooth();
     };
   }, [visible]);
+
+  useEffect(() => {
+    if (!visible || !session) {
+      pendingRechargeRefreshRef.current = false;
+      return;
+    }
+    appStateRef.current = AppState.currentState;
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      const previous = appStateRef.current;
+      appStateRef.current = nextState;
+      if (
+        previous !== 'active' &&
+        nextState === 'active' &&
+        pendingRechargeRefreshRef.current
+      ) {
+        pendingRechargeRefreshRef.current = false;
+        setLoading(true);
+        void refreshBalance(session).finally(() => setLoading(false));
+      }
+    });
+    return () => {
+      subscription.remove();
+    };
+  }, [visible, session]);
 
   const sendSms = async () => {
     if (!/^1\d{10}$/.test(phone)) {
@@ -331,14 +363,29 @@ export function QuzhiCampusModal({ visible, onClose }: Props) {
     ]);
   };
 
-  const openOfficial = async () => {
-    const app = externalWaterApps.find((item) => item.id === 'shower');
-    if (!app) {
+  const startRecharge = async (channel: QuzhiRechargeChannel) => {
+    if (launchingRecharge) {
       return;
     }
-    const result = await launchExternalWaterApp(app);
-    if (result === 'store-required') {
-      await openExternalWaterStore(app);
+    await Haptics.selectionAsync();
+    setLaunchingRecharge(channel);
+    setError('');
+    try {
+      const result = await launchQuzhiRecharge(channel);
+      pendingRechargeRefreshRef.current = true;
+      setRechargeSheetVisible(false);
+      if (result === 'app-only') {
+        Alert.alert(
+          channel === 'alipay' ? '已打开支付宝' : '已打开微信',
+          `未能直达趣智校园小程序，请在${
+            channel === 'alipay' ? '支付宝' : '微信'
+          }内搜索“趣智校园”完成充值，返回后会自动刷新余额。`,
+        );
+      }
+    } catch (launchError) {
+      Alert.alert('无法打开充值页面', errorMessage(launchError));
+    } finally {
+      setLaunchingRecharge(null);
     }
   };
 
@@ -535,14 +582,18 @@ export function QuzhiCampusModal({ visible, onClose }: Props) {
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                onPress={() => void openOfficial()}
+                accessibilityLabel="趣智校园充值"
+                onPress={() => {
+                  setError('');
+                  setRechargeSheetVisible(true);
+                }}
                 style={({ pressed }) => [
                   styles.toolButton,
                   pressed && styles.pressed,
                 ]}
               >
                 <Ionicons color={colors.amber} name="wallet-outline" size={17} />
-                <Text style={styles.toolButtonText}>官方充值</Text>
+                <Text style={styles.toolButtonText}>充值</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -718,6 +769,104 @@ export function QuzhiCampusModal({ visible, onClose }: Props) {
         onScan={addScannedDevice}
         visible={scannerVisible}
       />
+      <BottomSheet
+        visible={rechargeSheetVisible}
+        title="趣智校园充值"
+        description={
+          session
+            ? `跳转官方小程序完成充值，返回后自动刷新余额。当前账号：${
+                session.name
+                  ? `${session.name}（尾号 ${session.telephone.slice(-4)}）`
+                  : `尾号 ${session.telephone.slice(-4)}`
+              }`
+            : '跳转官方小程序完成充值，返回后自动刷新余额。'
+        }
+        onClose={() => {
+          if (!launchingRecharge) {
+            setRechargeSheetVisible(false);
+          }
+        }}
+      >
+        <View style={styles.rechargeOptions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="使用支付宝小程序为趣智校园充值"
+            disabled={launchingRecharge !== null}
+            onPress={() => void startRecharge('alipay')}
+            style={({ pressed }) => [
+              styles.rechargeOption,
+              pressed && styles.pressed,
+              launchingRecharge !== null && styles.rechargeOptionDisabled,
+            ]}
+          >
+            <View
+              style={[
+                styles.rechargeOptionIcon,
+                { backgroundColor: colors.blueSoft },
+              ]}
+            >
+              <Ionicons color={colors.blue} name="wallet-outline" size={25} />
+            </View>
+            <View style={styles.rechargeOptionCopy}>
+              <Text style={styles.rechargeOptionTitle}>支付宝小程序</Text>
+              <Text style={styles.rechargeOptionDesc}>
+                直达趣智校园充值页，无需安装官方 App
+              </Text>
+            </View>
+            <Text style={[styles.rechargeOptionAction, { color: colors.blue }]}>
+              {launchingRecharge === 'alipay' ? '打开中' : '去充值'}
+            </Text>
+            <Ionicons color={colors.inkSoft} name="chevron-forward" size={18} />
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="使用微信小程序为趣智校园充值"
+            disabled={launchingRecharge !== null}
+            onPress={() => void startRecharge('wechat')}
+            style={({ pressed }) => [
+              styles.rechargeOption,
+              pressed && styles.pressed,
+              launchingRecharge !== null && styles.rechargeOptionDisabled,
+            ]}
+          >
+            <View
+              style={[
+                styles.rechargeOptionIcon,
+                { backgroundColor: colors.successSoft },
+              ]}
+            >
+              <Ionicons
+                color={colors.success}
+                name="chatbubble-ellipses-outline"
+                size={25}
+              />
+            </View>
+            <View style={styles.rechargeOptionCopy}>
+              <Text style={styles.rechargeOptionTitle}>微信小程序</Text>
+              <Text style={styles.rechargeOptionDesc}>
+                跳转趣智校园微信小程序首页充值
+              </Text>
+            </View>
+            <Text
+              style={[styles.rechargeOptionAction, { color: colors.success }]}
+            >
+              {launchingRecharge === 'wechat' ? '打开中' : '去充值'}
+            </Text>
+            <Ionicons color={colors.inkSoft} name="chevron-forward" size={18} />
+          </Pressable>
+        </View>
+        <View style={styles.rechargeHint}>
+          <Ionicons
+            color={colors.inkSoft}
+            name="shield-checkmark-outline"
+            size={16}
+          />
+          <Text style={styles.rechargeHintText}>
+            支付与退款均由趣智校园官方小程序处理，请确认充值手机号与当前登录账号一致。
+          </Text>
+        </View>
+      </BottomSheet>
     </WaterIntegrationModalShell>
   );
 }
@@ -991,6 +1140,59 @@ const styles = StyleSheet.create({
   },
   errorText: {
     color: colors.coral,
+    flex: 1,
+    fontSize: 11,
+    lineHeight: 17,
+  },
+  rechargeOptions: {
+    gap: spacing.md,
+  },
+  rechargeOption: {
+    alignItems: 'center',
+    backgroundColor: colors.surfaceMuted,
+    borderColor: colors.line,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.md,
+    padding: spacing.md,
+  },
+  rechargeOptionDisabled: {
+    opacity: 0.6,
+  },
+  rechargeOptionIcon: {
+    alignItems: 'center',
+    borderRadius: radius.md,
+    height: 46,
+    justifyContent: 'center',
+    width: 46,
+  },
+  rechargeOptionCopy: {
+    flex: 1,
+  },
+  rechargeOptionTitle: {
+    color: colors.ink,
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  rechargeOptionDesc: {
+    color: colors.inkMuted,
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: 3,
+  },
+  rechargeOptionAction: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  rechargeHint: {
+    alignItems: 'flex-start',
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: spacing.lg,
+  },
+  rechargeHintText: {
+    color: colors.inkMuted,
     flex: 1,
     fontSize: 11,
     lineHeight: 17,

@@ -8,11 +8,16 @@ const externalAppPackages = [
   'com.eg.android.AlipayGphone',
 ];
 
+const externalUrlSchemes = ['alipays', 'alipay', 'weixin'];
+
 module.exports = function withExternalWaterApps(config) {
   return withAndroidManifest(config, (configWithManifest) => {
     const manifest = configWithManifest.modResults.manifest;
     const queries = manifest.queries ?? [];
-    const packageQueries = queries[0]?.package ?? [];
+    const primaryQuery = queries[0] ?? {};
+    const packageQueries = primaryQuery.package ?? [];
+    const intentQueries = primaryQuery.intent ?? [];
+
     const existingPackages = new Set(
       packageQueries.map((entry) => entry?.$?.['android:name']).filter(Boolean),
     );
@@ -27,10 +32,39 @@ module.exports = function withExternalWaterApps(config) {
       }
     }
 
+    const existingSchemes = new Set(
+      intentQueries
+        .flatMap((entry) => entry?.data ?? [])
+        .map((dataEntry) => dataEntry?.$?.['android:scheme'])
+        .filter(Boolean),
+    );
+
+    for (const scheme of externalUrlSchemes) {
+      if (!existingSchemes.has(scheme)) {
+        intentQueries.push({
+          action: [
+            {
+              $: {
+                'android:name': 'android.intent.action.VIEW',
+              },
+            },
+          ],
+          data: [
+            {
+              $: {
+                'android:scheme': scheme,
+              },
+            },
+          ],
+        });
+      }
+    }
+
     manifest.queries = [
       {
-        ...(queries[0] ?? {}),
+        ...primaryQuery,
         package: packageQueries,
+        intent: intentQueries,
       },
       ...queries.slice(1),
     ];
