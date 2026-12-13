@@ -1,82 +1,59 @@
-# 校客天下洗浴接入调研
+# 校客天下洗浴接入
 
-## 结论
+## 当前实现
 
-MorJS 是多端小程序编译框架，不是支付宝小程序运行时，也没有 React Native
-目标。它不能把已经发布的支付宝小程序包直接嵌入当前 Expo/React Native App。
+1. 用户首次进入“洗浴”时选择“趣智校园”或“校客天下”，选择结果保存在本机。
+2. 选择“趣智校园”时继续打开 App 内的扫码、云端和蓝牙页面。
+3. 选择“校客天下”后，点击“洗浴”会进入平台选择页。
+4. 支付宝小程序可以通过官方 Scheme 直接跳转。
+5. 微信小程序暂未接入，平台选择页会显示说明，用户可以打开微信手动搜索
+   “校客天下”。
 
-MorJS 的已验证编译目标包括：
+## 支付宝
 
-- 支付宝小程序；
-- 微信小程序；
-- 百度小程序；
-- 字节小程序；
-- 钉钉、快手、QQ、淘宝小程序；
-- Web/H5。
+当前使用支付宝客户端启动 Scheme：
 
-当前 App 采用的可行方案是：
-
-1. 用户首次使用洗浴功能时选择“趣智校园”或“校客天下”。
-2. 选择结果保存在本机。
-3. 趣智校园继续使用 App 内页面和蓝牙协议。
-4. 校客天下优先通过微信官方小程序启动，支付宝小程序作为备用。
-5. 后续配置微信 URL Link/Short Link，或 AppID + 页面路径后，可直接打开目标小程序页面。
-
-## 配置
-
-复制 `.env.example` 中的变量，优先配置微信小程序：
-
-```dotenv
-EXPO_PUBLIC_XIAOKE_WECHAT_URL=从微信获取的URL Link或Short Link
+```text
+alipays://platformapi/startapp?appId=<小程序AppID>&page=<编码后的页面路径>
 ```
 
-或者：
+配置：
 
 ```dotenv
-EXPO_PUBLIC_XIAOKE_WECHAT_APP_ID=微信小程序AppID
-EXPO_PUBLIC_XIAOKE_WECHAT_PATH=pages/example/index
+EXPO_PUBLIC_XIAOKE_ALIPAY_APP_ID=2021004146656946
+EXPO_PUBLIC_XIAOKE_ALIPAY_PATH=pages/index/index
+EXPO_PUBLIC_XIAOKE_ALIPAY_URL=https://ur.alipay.com/...
 ```
 
-支付宝小程序可作为备用：
+AppID + 页面路径优先；完整支付宝启动链接作为回退。支付宝不可用时，App 会打开
+支付宝首页并提示用户搜索“校客天下”。
 
-```dotenv
-EXPO_PUBLIC_XIAOKE_ALIPAY_APP_ID=支付宝小程序AppID
-```
+## 微信暂未接入的原因
 
-或者配置从官方分享中得到的完整启动链接：
+微信小程序不能仅凭公开 AppID 直接生成可用的 `weixin://dl/business/?t=...`
+启动 Scheme。官方生成接口需要小程序 AppSecret，而 AppSecret 不能放入移动端
+代码。当前无法从校客天下运营方取得 AppID/AppSecret，因此已移除微信小程序跳转
+功能。
 
-```dotenv
-EXPO_PUBLIC_XIAOKE_ALIPAY_URL=alipays://...
-```
+微信平台选择入口保留为不可用状态，点击时会提示：
 
-未配置时，App 会优先打开微信并提示用户搜索“校客天下”；微信不可用时再尝试支付宝。这不等同于直接进入官方小程序。
+> 目前无法获取微信直达凭证，请使用支付宝小程序，或打开微信手动搜索“校客天下”。
 
-## 为什么不能直接抓包重写
+App 不会尝试拼接无效的微信 Scheme，也不会打开第三方分享中转页。
 
-支付宝小程序不是普通 H5：
+## 后续恢复微信跳转
 
-- 登录态由支付宝 `my.*` 运行时提供；
-- 手机号授权、支付和签约依赖支付宝开放平台；
-- 蓝牙、扫码和支付可能经过支付宝容器桥接；
-- 服务端请求可能包含小程序运行时生成的签名、票据和风控参数。
+只有在取得校客天下运营方授权和微信小程序凭据后，才能恢复：
 
-在没有“校客天下”源码或官方 API 的情况下，仅凭 AppID 无法复刻完整下单和支付链路。
+- 服务端调用 `wxa/generatescheme`，向 App 返回短期 `openlink`；
+- 或使用微信 OpenSDK 的 `launchMiniProgram`，并完成移动应用 AppID、签名和
+  Universal Link 配置。
 
-## 使用 MorJS 的完整路线
+AppSecret 只能保存在服务端，不能写入 `.env` 的 `EXPO_PUBLIC_*` 变量。
 
-只有在取得厂商提供的支付宝小程序源码和书面授权后，才可进一步尝试：
+## 验证清单
 
-1. 使用 `@morjs/plugin-compiler-alipay` 将支付宝 DSL 编译为 Web/H5。
-2. 用 `@morjs/runtime-web` 替换 `my.*` 小程序 API。
-3. 重写支付宝登录、手机号授权、支付、蓝牙和扫码桥接。
-4. 由学校或厂商提供受控 H5 域名和 CORS 接口。
-5. 将 H5 放进 App 的标准 WebView，并单独处理登录与支付跳转。
-
-这条路线工作量接近重新开发一套客户端，并不能通过 MorJS 一条命令完成。
-
-## 推荐优先级
-
-1. 优先向“校客天下”运营方获取微信小程序 URL Link/Short Link、AppID 和页面路径；支付宝小程序信息作为备用。
-2. 询问是否提供学校专用 H5、API 或原生 SDK。
-3. 如果只能使用支付宝小程序，保留外部启动方案。
-4. 只有拿到源码和接口授权后，再评估 MorJS Web 改造。
+1. 选择“校客天下”后，平台页同时显示微信说明和可用的支付宝入口。
+2. 点击微信入口只显示提示，不启动任何微信 Scheme。
+3. 点击支付宝入口能够打开校客天下支付宝小程序。
+4. 切换为趣智校园后，不再显示校客天下平台页。

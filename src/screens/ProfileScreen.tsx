@@ -14,6 +14,10 @@ import {
   View,
 } from 'react-native';
 import { BottomSheet } from '../components/BottomSheet';
+import {
+  GitHubUpdateInstallModal,
+  useGitHubUpdateInstaller,
+} from '../components/GitHubUpdateInstallModal';
 import { SecondClassroomModal } from '../components/SecondClassroomModal';
 import {
   PageHeader,
@@ -28,7 +32,6 @@ import { services } from '../data/mockData';
 import { avatarStore } from '../services/avatarStore';
 import {
   checkGitHubUpdate,
-  openGitHubUpdate,
 } from '../services/githubUpdate';
 import { colors, radius, spacing, typography } from '../theme';
 import { ServiceStatus } from '../types';
@@ -51,6 +54,7 @@ const aboutItems = [
 
 export function ProfileScreen() {
   const { student, studentSource } = useCampus();
+  const { installState, startInstall } = useGitHubUpdateInstaller();
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [biometricsEnabled, setBiometricsEnabled] = useState(false);
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
@@ -152,11 +156,9 @@ export function ProfileScreen() {
         [
           { text: '稍后', style: 'cancel' },
           {
-            text: '下载更新',
+            text: '下载并安装',
             onPress: () => {
-              void openGitHubUpdate(result.update).catch(() => {
-                Alert.alert('无法打开下载页面', '请稍后前往 GitHub Releases 下载。');
-              });
+              startInstall(result.update);
             },
           },
         ],
@@ -396,6 +398,7 @@ export function ProfileScreen() {
         onClose={() => setSecondClassroomVisible(false)}
         visible={secondClassroomVisible}
       />
+      <GitHubUpdateInstallModal state={installState} />
     </>
   );
 }

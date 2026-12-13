@@ -26,6 +26,9 @@ export function WaterScreen() {
   const [ilife798Visible, setILife798Visible] = useState(false);
   const [quzhiCampusVisible, setQuzhiCampusVisible] = useState(false);
   const [providerPickerVisible, setProviderPickerVisible] = useState(false);
+  const [xiaokePlatformPickerVisible, setXiaokePlatformPickerVisible] =
+    useState(false);
+  const [launchingXiaoke, setLaunchingXiaoke] = useState(false);
   const [showerProvider, setShowerProvider] =
     useState<ShowerProviderId | null>(null);
 
@@ -59,25 +62,33 @@ export function WaterScreen() {
 
   const openXiaoke = async () => {
     await Haptics.selectionAsync();
+    setXiaokePlatformPickerVisible(false);
+    setLaunchingXiaoke(true);
     try {
       const result = await launchXiaokeTianxia();
-      if (result === 'wechat-only') {
-        Alert.alert(
-          '已打开微信',
-          '当前安装包尚未配置“校客天下”微信小程序分享链接。请在微信内搜索“校客天下”，或配置官方 URL Link、AppID 和页面路径。',
-        );
-      } else if (result === 'alipay-only') {
+      if (result === 'alipay-only') {
         Alert.alert(
           '已打开支付宝',
-          '当前安装包没有可用的微信或支付宝小程序直达配置。请在对应平台内搜索“校客天下”。',
+          '当前安装包尚未配置“校客天下”支付宝小程序直达参数。请在支付宝内搜索“校客天下”，或配置官方 AppID 与页面路径。',
         );
       }
-    } catch {
+    } catch (error) {
       Alert.alert(
         '无法打开校客天下',
-        '请确认已安装微信或支付宝。当前版本通过官方小程序提供服务，不在 App 内保存第三方账号或支付凭证。',
+        error instanceof Error
+          ? error.message
+          : '请确认已安装支付宝。当前版本通过官方小程序提供服务。',
       );
+    } finally {
+      setLaunchingXiaoke(false);
     }
+  };
+
+  const showWechatUnavailable = () => {
+    Alert.alert(
+      '微信小程序暂未接入',
+      '目前无法获取校客天下小程序的微信直达凭证。请使用支付宝小程序，或打开微信手动搜索“校客天下”。',
+    );
   };
 
   const openSelectedShowerProvider = async (provider: ShowerProviderId) => {
@@ -85,7 +96,7 @@ export function WaterScreen() {
       setQuzhiCampusVisible(true);
       return;
     }
-    await openXiaoke();
+    setXiaokePlatformPickerVisible(true);
   };
 
   const chooseShowerProvider = async (provider: ShowerProvider) => {
@@ -152,7 +163,7 @@ export function WaterScreen() {
             onPress={() =>
               Alert.alert(
                 '用水服务说明',
-                '慧生活798和趣智校园通过官方服务接口接入，登录凭证仅加密保存在本机。校客天下优先通过微信官方小程序使用，支付宝入口作为备用，洗涤与支付凭证由原平台处理。公共洗衣机 U净仍跳转官方应用。',
+                '慧生活798和趣智校园通过官方服务接口接入，登录凭证仅加密保存在本机。校客天下暂时仅支持支付宝小程序直达，微信端需要手动搜索。公共洗衣机 U净仍跳转官方应用。',
               )
             }
             style={({ pressed }) => [styles.helpButton, pressed && styles.pressed]}
@@ -232,7 +243,7 @@ export function WaterScreen() {
         <View style={styles.tip}>
           <Ionicons color={colors.inkSoft} name="shield-checkmark-outline" size={17} />
           <Text style={styles.tipText}>
-            慧生活798和趣智校园登录凭证仅加密保存在本机。校客天下优先跳转微信官方小程序，充值、身份认证和支付由原服务处理。
+            慧生活798和趣智校园登录凭证仅加密保存在本机。校客天下暂时仅支持支付宝小程序直达，微信端请在微信中手动搜索“校客天下”。
           </Text>
         </View>
       </PageScroll>
@@ -290,6 +301,101 @@ export function WaterScreen() {
               </Pressable>
             );
           })}
+        </View>
+      </BottomSheet>
+
+      <BottomSheet
+        visible={xiaokePlatformPickerVisible}
+        title="选择打开方式"
+        description="校客天下目前支持支付宝小程序直达；微信端暂未接入，可手动前往微信搜索。"
+        onClose={() => {
+          if (!launchingXiaoke) {
+            setXiaokePlatformPickerVisible(false);
+          }
+        }}
+      >
+        <View style={styles.platformOptions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="使用微信小程序打开校客天下"
+            disabled={launchingXiaoke}
+            onPress={showWechatUnavailable}
+            style={({ pressed }) => [
+              styles.platformOption,
+              styles.platformOptionUnavailable,
+              pressed && styles.providerOptionPressed,
+              launchingXiaoke && styles.platformOptionDisabled,
+            ]}
+          >
+            <View
+              style={[
+                styles.platformOptionIcon,
+                { backgroundColor: colors.successSoft },
+              ]}
+            >
+              <Ionicons
+                color={colors.success}
+                name="chatbubble-ellipses-outline"
+                size={27}
+              />
+            </View>
+            <View style={styles.providerOptionCopy}>
+              <Text style={styles.providerOptionName}>微信小程序</Text>
+              <Text style={styles.providerOptionDescription}>
+                暂未接入，请在微信内手动搜索
+              </Text>
+            </View>
+            <Text
+              style={[
+                styles.platformOptionAction,
+                { color: colors.inkMuted },
+              ]}
+            >
+              暂未接入
+            </Text>
+            <Ionicons color={colors.inkSoft} name="information-circle-outline" size={18} />
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="使用支付宝小程序打开校客天下"
+            disabled={launchingXiaoke}
+            onPress={() => void openXiaoke()}
+            style={({ pressed }) => [
+              styles.platformOption,
+              pressed && styles.providerOptionPressed,
+              launchingXiaoke && styles.platformOptionDisabled,
+            ]}
+          >
+            <View
+              style={[
+                styles.platformOptionIcon,
+                { backgroundColor: colors.blueSoft },
+              ]}
+            >
+              <Ionicons color={colors.blue} name="wallet-outline" size={27} />
+            </View>
+            <View style={styles.providerOptionCopy}>
+              <Text style={styles.providerOptionName}>支付宝小程序</Text>
+              <Text style={styles.providerOptionDescription}>
+                打开支付宝并进入校客天下
+              </Text>
+            </View>
+            <Text style={[styles.platformOptionAction, { color: colors.blue }]}>
+              {launchingXiaoke ? '打开中' : '打开'}
+            </Text>
+            <Ionicons color={colors.inkSoft} name="chevron-forward" size={18} />
+          </Pressable>
+        </View>
+        <View style={styles.platformHint}>
+          <Ionicons
+            color={colors.inkSoft}
+            name="information-circle-outline"
+            size={16}
+          />
+          <Text style={styles.platformHintText}>
+            微信端暂无小程序 AppID，无法生成直达 Scheme。支付宝入口不受影响。
+          </Text>
         </View>
       </BottomSheet>
 
@@ -355,6 +461,52 @@ const styles = StyleSheet.create({
   providerOptions: {
     gap: spacing.md,
     paddingBottom: spacing.lg,
+  },
+  platformOptions: {
+    gap: spacing.md,
+  },
+  platformOption: {
+    alignItems: 'center',
+    backgroundColor: colors.surfaceMuted,
+    borderColor: colors.line,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    flexDirection: 'row',
+    padding: spacing.lg,
+  },
+  platformOptionDisabled: {
+    opacity: 0.62,
+  },
+  platformOptionUnavailable: {
+    backgroundColor: colors.surfaceMuted,
+    borderStyle: 'dashed',
+  },
+  platformOptionIcon: {
+    alignItems: 'center',
+    borderRadius: radius.md,
+    height: 48,
+    justifyContent: 'center',
+    marginRight: spacing.md,
+    width: 48,
+  },
+  platformOptionAction: {
+    fontSize: 11,
+    fontWeight: '800',
+    marginRight: 2,
+  },
+  platformHint: {
+    alignItems: 'flex-start',
+    flexDirection: 'row',
+    gap: spacing.xs,
+    marginTop: spacing.lg,
+    paddingBottom: spacing.lg,
+    paddingHorizontal: spacing.xs,
+  },
+  platformHintText: {
+    color: colors.inkMuted,
+    flex: 1,
+    fontSize: 10,
+    lineHeight: 16,
   },
   providerOption: {
     alignItems: 'center',

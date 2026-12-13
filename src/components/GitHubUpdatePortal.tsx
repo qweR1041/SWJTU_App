@@ -3,9 +3,12 @@ import { Alert } from 'react-native';
 import {
   checkGitHubUpdate,
   markGitHubReleaseNotified,
-  openGitHubUpdate,
   shouldNotifyGitHubRelease,
 } from '../services/githubUpdate';
+import {
+  GitHubUpdateInstallModal,
+  useGitHubUpdateInstaller,
+} from './GitHubUpdateInstallModal';
 
 function shortNotes(value: string) {
   const compact = value
@@ -16,6 +19,8 @@ function shortNotes(value: string) {
 }
 
 export function GitHubUpdatePortal() {
+  const { installState, startInstall } = useGitHubUpdateInstaller();
+
   useEffect(() => {
     let active = true;
     const timer = setTimeout(() => {
@@ -42,11 +47,9 @@ export function GitHubUpdatePortal() {
           [
             { text: '稍后', style: 'cancel' },
             {
-              text: '前往更新',
+              text: '下载并安装',
               onPress: () => {
-                void openGitHubUpdate(result.update).catch(() => {
-                  Alert.alert('无法打开下载页面', '请稍后前往 GitHub Releases 下载。');
-                });
+                startInstall(result.update);
               },
             },
           ],
@@ -60,5 +63,5 @@ export function GitHubUpdatePortal() {
     };
   }, []);
 
-  return null;
+  return <GitHubUpdateInstallModal state={installState} />;
 }

@@ -261,6 +261,68 @@ releaseKeystoreProperties.load(new java.io.FileInputStream(releaseKeystoreProper
   }
 }
 
+function Clear-NativeBuildCaches {
+  param([string]$BuildRootPath)
+
+  $resolvedBuildRoot = [IO.Path]::GetFullPath($BuildRootPath).TrimEnd('\') + '\'
+  $relativeCachePaths = @(
+    'android\.c',
+    'android\.cxx',
+    'node_modules\expo-modules-core\android\.cxx',
+    'node_modules\react-native-screens\android\.cxx'
+  )
+  foreach ($relativeCachePath in $relativeCachePaths) {
+    $cachePath = [IO.Path]::GetFullPath(
+      (Join-Path $BuildRootPath $relativeCachePath)
+    )
+    if (-not $cachePath.StartsWith(
+      $resolvedBuildRoot,
+      [StringComparison]::OrdinalIgnoreCase
+    )) {
+      throw "Refusing to clear a native cache outside the build root: $cachePath"
+    }
+    if (Test-Path -LiteralPath $cachePath -PathType Container) {
+      Remove-Item -LiteralPath $cachePath -Recurse -Force
+    }
+  }
+}
+
+function Invoke-GradleBuild {
+  param(
+    [string[]]$Arguments,
+    [string]$LogPath
+  )
+
+  $previousErrorAction = $ErrorActionPreference
+  $hasNativePreference = $null -ne (
+    Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue
+  )
+  $previousNativePreference = if ($hasNativePreference) {
+    Get-Variable -Name PSNativeCommandUseErrorActionPreference -ValueOnly
+  } else {
+    $null
+  }
+  try {
+    # Windows PowerShell treats native stderr such as javac notes as
+    # terminating errors when ErrorActionPreference is Stop.
+    $ErrorActionPreference = 'Continue'
+    if ($hasNativePreference) {
+      Set-Variable -Name PSNativeCommandUseErrorActionPreference -Value $false
+    }
+    & '.\gradlew.bat' @Arguments 2>&1 |
+      Tee-Object -FilePath $LogPath |
+      Out-Host
+    return $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $previousErrorAction
+    if ($hasNativePreference) {
+      Set-Variable `
+        -Name PSNativeCommandUseErrorActionPreference `
+        -Value $previousNativePreference
+    }
+  }
+}
+
 try {
   if ($projectRoot -eq $buildRootPath) {
     throw 'BuildRoot must be a separate short-path directory; do not build in the project root.'
@@ -483,6 +545,14 @@ try {
       )
     }
 
+    if ($Prebuild -or $nativeProjectMissing -or $appConfigChanged) {
+      # prebuild replaces android/, but native dependencies keep their CMake
+      # caches under node_modules. Remove the known generated caches so Ninja
+      # does not reuse object files from the previous native project.
+      Clear-NativeBuildCaches -BuildRootPath $buildRootPath
+      Write-Step 'Cleared stale native module caches'
+    }
+
     Write-Step 'Synchronizing native version settings'
     Update-NativeBuildConfig `
       -GradleFile (Join-Path $buildRootPath 'android\app\build.gradle') `
@@ -507,13 +577,42 @@ try {
       }
 
       Write-Step "Building Release APK for $Architecture"
-      & '.\gradlew.bat' `
-        app:assembleRelease `
-        "-PreactNativeArchitectures=$Architecture" `
-        --console=plain `
-        --no-daemon
-      if ($LASTEXITCODE -ne 0) {
-        throw "Gradle build failed with exit code $LASTEXITCODE"
+      $gradleArguments = @(
+        'app:assembleRelease',
+        "-PreactNativeArchitectures=$Architecture",
+        '--no-parallel',
+        '--max-workers=2',
+        '--console=plain',
+        '--no-daemon'
+      )
+      $gradleLogPath = Join-Path $logDirectory (
+        'gradle-{0}.log' -f (Get-Date -Format 'yyyyMMdd-HHmmss')
+      )
+      $gradleExitCode = Invoke-GradleBuild `
+        -Arguments $gradleArguments `
+        -LogPath $gradleLogPath
+      $gradleText = if (Test-Path -LiteralPath $gradleLogPath -PathType Leaf) {
+        Get-Content -LiteralPath $gradleLogPath -Raw
+      } else {
+        ''
+      }
+
+      if (
+        $gradleExitCode -ne 0 -and
+        $gradleText -match 'ninja:\s+build stopped|C\+\+ build system.*failed'
+      ) {
+        Write-Warning 'Native build failed. Retrying once with fresh native caches.'
+        Clear-NativeBuildCaches -BuildRootPath $buildRootPath
+        $retryLogPath = Join-Path $logDirectory (
+          'gradle-retry-{0}.log' -f (Get-Date -Format 'yyyyMMdd-HHmmss')
+        )
+        $gradleExitCode = Invoke-GradleBuild `
+          -Arguments $gradleArguments `
+          -LogPath $retryLogPath
+        $gradleLogPath = $retryLogPath
+      }
+      if ($gradleExitCode -ne 0) {
+        throw "Gradle build failed with exit code $gradleExitCode. See $gradleLogPath"
       }
     }
     finally {

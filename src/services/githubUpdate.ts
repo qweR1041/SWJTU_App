@@ -1,16 +1,31 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
-import { Linking } from 'react-native';
+import { File, Paths } from 'expo-file-system';
+import { getContentUriAsync } from 'expo-file-system/legacy';
+import * as IntentLauncher from 'expo-intent-launcher';
+import { Linking, Platform } from 'react-native';
 
 const GITHUB_OWNER =
   process.env.EXPO_PUBLIC_GITHUB_OWNER?.trim() ?? '';
 const GITHUB_REPO =
   process.env.EXPO_PUBLIC_GITHUB_REPO?.trim() ?? '';
+const DOWNLOAD_MIRRORS = (
+  process.env.EXPO_PUBLIC_GITHUB_DOWNLOAD_MIRRORS?.trim() ||
+  'https://ghfast.top/,https://gh-proxy.com/'
+)
+  .split(',')
+  .map((value) => value.trim())
+  .filter((value) => /^https?:\/\//i.test(value))
+  .map((value) => (value.endsWith('/') ? value : `${value}/`));
 const NOTIFIED_VERSION_KEY = 'jiaoda.github.notified-version.v1';
+const MIRROR_PROBE_TIMEOUT_MS = 6_000;
+const DOWNLOAD_STALL_TIMEOUT_MS = 60_000;
 
 type GitHubAsset = {
   name?: string;
   browser_download_url?: string;
+  digest?: string;
+  size?: number;
 };
 
 type GitHubReleaseResponse = {
@@ -29,8 +44,31 @@ export type GitHubUpdateInfo = {
   releaseNotes: string;
   releaseUrl: string;
   apkUrl: string;
+  apkName: string;
+  apkSize: number;
+  apkDigest: string;
   publishedAt: string;
 };
+
+export type GitHubUpdateInstallStage =
+  | 'preparing'
+  | 'downloading'
+  | 'verifying'
+  | 'installing';
+
+export type GitHubUpdateInstallProgress = {
+  stage: GitHubUpdateInstallStage;
+  bytesWritten: number;
+  totalBytes: number;
+  percent: number | null;
+};
+
+export class GitHubUpdateInstallPermissionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'GitHubUpdateInstallPermissionError';
+  }
+}
 
 export type GitHubUpdateResult =
   | {
@@ -96,7 +134,7 @@ function findApkAsset(assets: GitHubAsset[] | undefined) {
   const preferred =
     apkAssets.find((asset) => /arm64|latest/i.test(asset.name ?? '')) ??
     apkAssets[0];
-  return preferred?.browser_download_url ?? '';
+  return preferred ?? null;
 }
 
 export function isGitHubUpdateConfigured() {
@@ -151,6 +189,7 @@ export async function checkGitHubUpdate(): Promise<GitHubUpdateResult> {
       };
     }
 
+    const apkAsset = findApkAsset(release.assets);
     return {
       status: 'update-available',
       currentVersion,
@@ -162,7 +201,10 @@ export async function checkGitHubUpdate(): Promise<GitHubUpdateResult> {
           String(release.name ?? '').trim() || `v${latestVersion}`,
         releaseNotes: String(release.body ?? '').trim(),
         releaseUrl: String(release.html_url ?? '').trim(),
-        apkUrl: findApkAsset(release.assets),
+        apkUrl: String(apkAsset?.browser_download_url ?? ''),
+        apkName: String(apkAsset?.name ?? ''),
+        apkSize: Number(apkAsset?.size ?? 0),
+        apkDigest: String(apkAsset?.digest ?? ''),
         publishedAt: String(release.published_at ?? '').trim(),
       },
     };
@@ -175,12 +217,196 @@ export async function checkGitHubUpdate(): Promise<GitHubUpdateResult> {
   }
 }
 
-export async function openGitHubUpdate(update: GitHubUpdateInfo) {
-  const url = update.apkUrl || update.releaseUrl;
-  if (!url) {
-    throw new Error('该 Release 没有可打开的下载地址');
+async function canDownloadFrom(url: string) {
+  const controller = new AbortController();
+  const timeout = setTimeout(
+    () => controller.abort(),
+    MIRROR_PROBE_TIMEOUT_MS,
+  );
+  try {
+    const response = await fetch(url, {
+      method: 'HEAD',
+      headers: { Range: 'bytes=0-0' },
+      signal: controller.signal,
+    });
+    const contentType = response.headers.get('content-type') ?? '';
+    return response.ok && !/text\/html/i.test(contentType);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timeout);
   }
-  await Linking.openURL(url);
+}
+
+function digestValue(value: string) {
+  const normalized = value.trim().toLowerCase();
+  return normalized.startsWith('sha256:')
+    ? normalized.slice('sha256:'.length)
+    : normalized;
+}
+
+function downloadCandidates(update: GitHubUpdateInfo) {
+  return [
+    ...DOWNLOAD_MIRRORS.map((mirror) => `${mirror}${update.apkUrl}`),
+    update.apkUrl,
+  ].filter((value, index, values) => value && values.indexOf(value) === index);
+}
+
+async function downloadApk(
+  update: GitHubUpdateInfo,
+  onProgress: (progress: GitHubUpdateInstallProgress) => void,
+) {
+  let lastError: unknown = null;
+  for (const candidate of downloadCandidates(update)) {
+    if (!(await canDownloadFrom(candidate))) {
+      continue;
+    }
+
+    const safeVersion = update.latestVersion.replace(/[^0-9A-Za-z._-]/g, '_');
+    const destination = new File(
+      Paths.cache,
+      `jiaoda-life-v${safeVersion}.apk`,
+    );
+    if (destination.exists) {
+      destination.delete();
+    }
+
+    const controller = new AbortController();
+    let stallTimer: ReturnType<typeof setTimeout> | null = null;
+    const resetStallTimer = () => {
+      if (stallTimer) {
+        clearTimeout(stallTimer);
+      }
+      stallTimer = setTimeout(
+        () => controller.abort(),
+        DOWNLOAD_STALL_TIMEOUT_MS,
+      );
+    };
+
+    try {
+      resetStallTimer();
+      const downloaded = await File.downloadFileAsync(
+        candidate,
+        destination,
+        {
+          idempotent: true,
+          signal: controller.signal,
+          onProgress: ({ bytesWritten, totalBytes }) => {
+            resetStallTimer();
+            onProgress({
+              stage: 'downloading',
+              bytesWritten,
+              totalBytes,
+              percent:
+                totalBytes > 0
+                  ? Math.min(100, (bytesWritten / totalBytes) * 100)
+                  : null,
+            });
+          },
+        },
+      );
+
+      onProgress({
+        stage: 'verifying',
+        bytesWritten: downloaded.size,
+        totalBytes: update.apkSize || downloaded.size,
+        percent: 100,
+      });
+
+      const expectedDigest = digestValue(update.apkDigest);
+      if (expectedDigest) {
+        const actualDigest = await downloaded.digest('SHA-256');
+        if (actualDigest.toLowerCase() !== expectedDigest) {
+          downloaded.delete();
+          lastError = new Error('下载文件未通过 SHA-256 校验');
+          continue;
+        }
+      }
+      if (update.apkSize > 0 && downloaded.size !== update.apkSize) {
+        downloaded.delete();
+        lastError = new Error('下载文件大小与 Release 记录不一致');
+        continue;
+      }
+      return downloaded;
+    } catch (error) {
+      lastError = error;
+      if (destination.exists) {
+        destination.delete();
+      }
+    } finally {
+      if (stallTimer) {
+        clearTimeout(stallTimer);
+      }
+    }
+  }
+
+  const detail = lastError instanceof Error ? lastError.message : '';
+  throw new Error(
+    detail
+      ? `所有下载源均失败：${detail}`
+      : '下载镜像和 GitHub 原站当前均不可用',
+  );
+}
+
+export async function downloadAndInstallGitHubUpdate(
+  update: GitHubUpdateInfo,
+  onProgress: (progress: GitHubUpdateInstallProgress) => void = () => {},
+) {
+  if (!update.apkUrl) {
+    throw new Error('该 Release 没有可用的 APK 安装包');
+  }
+  if (Platform.OS !== 'android') {
+    await Linking.openURL(update.releaseUrl || update.apkUrl);
+    return;
+  }
+
+  onProgress({
+    stage: 'preparing',
+    bytesWritten: 0,
+    totalBytes: update.apkSize,
+    percent: 0,
+  });
+  const downloaded = await downloadApk(update, onProgress);
+
+  onProgress({
+    stage: 'installing',
+    bytesWritten: downloaded.size,
+    totalBytes: update.apkSize || downloaded.size,
+    percent: 100,
+  });
+  try {
+    const contentUri = await getContentUriAsync(downloaded.uri);
+    await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
+      data: contentUri,
+      type: 'application/vnd.android.package-archive',
+      flags: 1,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (/permission|security|unknown source|not allowed/i.test(message)) {
+      throw new GitHubUpdateInstallPermissionError(
+        '系统禁止当前应用安装未知来源应用，请先允许“交大生活”安装应用。',
+      );
+    }
+    throw new Error('无法打开系统安装器，请检查安装权限后重试');
+  }
+}
+
+export async function openInstallPermissionSettings() {
+  const packageName =
+    Constants.expoConfig?.android?.package ??
+    'cn.edu.swjtu.jiaodalife';
+  try {
+    await IntentLauncher.startActivityAsync(
+      IntentLauncher.ActivityAction.MANAGE_UNKNOWN_APP_SOURCES,
+      { data: `package:${packageName}` },
+    );
+  } catch {
+    await IntentLauncher.startActivityAsync(
+      IntentLauncher.ActivityAction.APPLICATION_DETAILS_SETTINGS,
+      { data: `package:${packageName}` },
+    );
+  }
 }
 
 export async function shouldNotifyGitHubRelease(version: string) {

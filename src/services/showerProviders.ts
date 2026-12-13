@@ -21,14 +21,13 @@ export const showerProviders: ShowerProvider[] = [
   {
     id: 'xiaoke',
     name: '校客天下',
-    description: '通过微信官方小程序使用',
-    note: '微信官方入口',
+    description: '支付宝官方小程序，微信端请手动搜索',
+    note: '支付宝直达',
   },
 ];
 
 const PROVIDER_KEY = 'jiaoda.shower.provider.v1';
 const ALIPAY_PACKAGE = 'com.eg.android.AlipayGphone';
-const WECHAT_PACKAGE = 'com.tencent.mm';
 
 export async function loadShowerProvider(): Promise<ShowerProviderId | null> {
   try {
@@ -43,14 +42,6 @@ export async function saveShowerProvider(provider: ShowerProviderId) {
   await AsyncStorage.setItem(PROVIDER_KEY, provider);
 }
 
-async function openWechat() {
-  if (Platform.OS === 'android') {
-    await IntentLauncher.openApplication(WECHAT_PACKAGE);
-    return;
-  }
-  await Linking.openURL('weixin://');
-}
-
 async function openAlipay() {
   if (Platform.OS === 'android') {
     await IntentLauncher.openApplication(ALIPAY_PACKAGE);
@@ -60,57 +51,37 @@ async function openAlipay() {
 }
 
 export async function launchXiaokeTianxia() {
-  const wechatUrl =
-    process.env.EXPO_PUBLIC_XIAOKE_WECHAT_URL?.trim() ?? '';
-  const wechatAppId =
-    process.env.EXPO_PUBLIC_XIAOKE_WECHAT_APP_ID?.trim() ?? '';
-  const wechatPath =
-    process.env.EXPO_PUBLIC_XIAOKE_WECHAT_PATH?.trim() ?? '';
   const alipayAppId =
     process.env.EXPO_PUBLIC_XIAOKE_ALIPAY_APP_ID?.trim() ?? '';
   const alipayUrl =
     process.env.EXPO_PUBLIC_XIAOKE_ALIPAY_URL?.trim() ?? '';
-
-  const wechatCandidates = [
-    wechatUrl,
-    wechatAppId
-      ? `weixin://dl/business/?appid=${encodeURIComponent(wechatAppId)}${
-          wechatPath ? `&path=${encodeURIComponent(wechatPath)}` : ''
-        }&env_version=release`
+  const alipayPath =
+    process.env.EXPO_PUBLIC_XIAOKE_ALIPAY_PATH?.trim() ?? '';
+  const alipayPage = alipayPath
+    ? `&page=${encodeURIComponent(alipayPath)}`
+    : '';
+  const candidates = [
+    alipayAppId
+      ? `alipays://platformapi/startapp?appId=${encodeURIComponent(
+          alipayAppId,
+        )}${alipayPage}`
       : '',
-  ].filter(Boolean);
-  for (const url of wechatCandidates) {
-    try {
-      await Linking.openURL(url);
-      return 'wechat-mini-program' as const;
-    } catch {
-      // Try the next WeChat mini-program entry.
-    }
-  }
-
-  const alipayCandidates = [
+    alipayAppId
+      ? `alipay://platformapi/startapp?appId=${encodeURIComponent(
+          alipayAppId,
+        )}${alipayPage}`
+      : '',
     alipayUrl,
-    alipayAppId
-      ? `alipays://platformapi/startapp?appId=${encodeURIComponent(alipayAppId)}`
-      : '',
-    alipayAppId
-      ? `alipay://platformapi/startapp?appId=${encodeURIComponent(alipayAppId)}`
-      : '',
   ].filter(Boolean);
-  for (const url of alipayCandidates) {
+
+  for (const url of candidates) {
     try {
       await Linking.openURL(url);
       return 'alipay-mini-program' as const;
     } catch {
-      // Try the next configured Alipay scheme.
+      // Try the next configured Alipay entry.
     }
   }
-
-  try {
-    await openWechat();
-    return 'wechat-only' as const;
-  } catch {
-    await openAlipay();
-    return 'alipay-only' as const;
-  }
+  await openAlipay();
+  return 'alipay-only' as const;
 }

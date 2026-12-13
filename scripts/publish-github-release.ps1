@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
   [string]$Repo = '',
   [string]$Tag = '',
@@ -98,10 +98,15 @@ $appConfig = [IO.File]::ReadAllText(
   (Join-Path $projectRoot 'app.json'),
   [Text.UTF8Encoding]::new($false)
 ) | ConvertFrom-Json
+$appName = [string]$appConfig.expo.name
 $version = [string]$appConfig.expo.version
+if (-not $appName -or -not $version) {
+  throw 'app.json must contain expo.name and expo.version.'
+}
 if (-not $Tag) {
   $Tag = "v$version"
 }
+$releaseTitle = "$appName $Tag"
 
 $latestApk = Join-Path $releaseDirectory 'jiaoda-life-latest.apk'
 $checksums = Join-Path $releaseDirectory 'SHA256SUMS.txt'
@@ -139,7 +144,11 @@ if ($releaseExists) {
   if ($LASTEXITCODE -ne 0) {
     throw 'Failed to upload release assets.'
   }
-  & $gh.Source release edit $Tag --repo $Repo --latest
+  & $gh.Source release edit `
+    $Tag `
+    --repo $Repo `
+    --title $releaseTitle `
+    --latest
   if ($LASTEXITCODE -ne 0) {
     throw 'Failed to mark the release as latest.'
   }
@@ -151,7 +160,7 @@ if ($releaseExists) {
     $licenseFile,
     $thirdPartyNotices,
     '--repo', $Repo,
-    '--title', "交大生活 $Tag",
+    '--title', $releaseTitle,
     '--latest'
   )
   if (Test-Path -LiteralPath $NotesFile -PathType Leaf) {

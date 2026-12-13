@@ -64,3 +64,27 @@ manual check.
 
 Only GitHub Release assets are downloaded. An APK must be attached to the
 release; AAB files cannot be installed directly by Android users.
+
+## Mainland China download mirrors
+
+The update action downloads the APK inside the app and shows byte progress.
+It probes mirror URLs in order, verifies the GitHub-provided SHA-256 digest,
+and then opens the Android package installer. If every mirror fails, the
+original GitHub asset URL is tried automatically.
+
+Default mirror order:
+
+```dotenv
+EXPO_PUBLIC_GITHUB_DOWNLOAD_MIRRORS=https://ghfast.top/,https://gh-proxy.com/
+```
+
+The value is a comma-separated list of URL prefixes. Each mirror receives the
+full GitHub Release asset URL as its path. Keep the trailing slash optional;
+the app normalizes it. Mirror availability can change, so the GitHub original
+URL always remains the final fallback. The app only sends a short availability
+probe to the mirror and does not send credentials or private data.
+
+Android requires the user to allow “install unknown apps” for 交大生活 on the
+first in-app installation. This is a system-level permission and cannot be
+granted silently by the app. The APK must also be signed with the same release
+key as the installed version, otherwise Android rejects the update.
